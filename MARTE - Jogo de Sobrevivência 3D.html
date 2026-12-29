@@ -1,0 +1,1263 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>MARTE - Sobrevivência 3D</title>
+  <!-- Tailwind CSS para interface responsiva -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Fonte futurista -->
+  <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@500;700;900&family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+  <!-- Three.js para o mundo 3D -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+
+  <style>
+    * {
+      box-sizing: border-box;
+      user-select: none;
+      -webkit-user-select: none;
+      -webkit-touch-callout: none;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: #0b0403;
+      font-family: 'Inter', sans-serif;
+      color: #fff;
+      touch-action: none;
+    }
+
+    .font-title {
+      font-family: 'Orbitron', sans-serif;
+    }
+
+    #game-canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      position: fixed;
+      top: 0;
+      left: 0;
+      z-index: 1;
+    }
+
+    /* Menu com atmosfera marciana */
+    #menu-screen {
+      background: radial-gradient(circle at 50% 35%, rgba(190, 68, 30, 0.45) 0%, rgba(20, 6, 4, 0.88) 70%, rgba(5, 2, 2, 0.96) 100%);
+      backdrop-filter: blur(4px);
+    }
+
+    .btn-mars {
+      background: linear-gradient(135deg, #e25822 0%, #9e2a0c 100%);
+      border: 2px solid #ff9466;
+      box-shadow: 0 0 20px rgba(226, 88, 34, 0.55), inset 0 2px 4px rgba(255, 255, 255, 0.35);
+      transition: transform 0.12s ease, box-shadow 0.2s ease, filter 0.2s ease;
+    }
+
+    .btn-mars:hover {
+      filter: brightness(1.1);
+      box-shadow: 0 0 28px rgba(255, 110, 50, 0.8), inset 0 2px 6px rgba(255, 255, 255, 0.5);
+    }
+
+    .btn-mars:active {
+      transform: scale(0.95);
+    }
+
+    .btn-glass {
+      background: rgba(25, 14, 12, 0.72);
+      border: 1px solid rgba(255, 160, 120, 0.35);
+      backdrop-filter: blur(6px);
+      transition: transform 0.12s ease, background 0.2s ease, border-color 0.2s ease;
+    }
+
+    .btn-glass:active {
+      transform: scale(0.93);
+      background: rgba(226, 88, 34, 0.45);
+      border-color: #ff9466;
+    }
+
+    .action-btn {
+      background: rgba(20, 12, 10, 0.75);
+      border: 2px solid rgba(255, 150, 100, 0.45);
+      box-shadow: 0 4px 14px rgba(0, 0, 0, 0.5), inset 0 1px 3px rgba(255, 255, 255, 0.2);
+      backdrop-filter: blur(6px);
+      transition: transform 0.1s ease, background 0.15s ease;
+    }
+
+    .action-btn.active,
+    .action-btn:active {
+      transform: scale(0.92);
+      background: rgba(226, 88, 34, 0.7);
+      border-color: #ffd0b5;
+    }
+
+    /* Joystick virtual */
+    #joystick-base {
+      background: rgba(20, 12, 10, 0.48);
+      border: 2px solid rgba(255, 160, 120, 0.4);
+      backdrop-filter: blur(4px);
+    }
+
+    #joystick-knob {
+      background: radial-gradient(circle at 30% 30%, #ffb085 0%, #d44d1d 70%, #7d1f06 100%);
+      border: 2px solid rgba(255, 230, 215, 0.75);
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.6);
+    }
+
+    /* Efeito de alerta quando o ar está baixo */
+    @keyframes pulseDanger {
+      0%, 100% { box-shadow: inset 0 0 40px rgba(255, 0, 0, 0.0); }
+      50% { box-shadow: inset 0 0 70px rgba(255, 20, 20, 0.55); }
+    }
+
+    .low-oxygen-vignette {
+      animation: pulseDanger 1.2s infinite;
+    }
+
+    /* Ajuste fino para celular em modo paisagem (deitado) */
+    @media (max-height: 480px) {
+      .hud-compact { padding: 4px 8px !important; }
+      .action-btn-size { width: 52px !important; height: 52px !important; font-size: 9px !important; }
+      #joystick-base { width: 96px !important; height: 96px !important; }
+      #joystick-knob { width: 42px !important; height: 42px !important; }
+    }
+  </style>
+</head>
+<body>
+
+  <!-- Canvas 3D do jogo -->
+  <canvas id="game-canvas"></canvas>
+
+  <!-- Vinheta de perigo (Ar baixo) -->
+  <div id="danger-overlay" class="fixed inset-0 pointer-events-none z-10 hidden"></div>
+
+  <!-- ================= TELA DE MENU ================= -->
+  <div id="menu-screen" class="fixed inset-0 z-50 flex flex-col items-center justify-center p-6 text-center">
+    <div class="max-w-md w-full flex flex-col items-center gap-5">
+      <!-- Badge -->
+      <span class="px-3 py-1 rounded-full text-xs font-semibold tracking-widest uppercase bg-orange-950/80 border border-orange-500/40 text-orange-300">
+        Sobrevivência Planetária 3D
+      </span>
+
+      <!-- Título -->
+      <h1 class="font-title text-6xl sm:text-7xl font-black tracking-wider text-transparent bg-clip-text bg-gradient-to-b from-amber-100 via-orange-400 to-red-700 drop-shadow-[0_6px_18px_rgba(226,88,34,0.65)]">
+        MARTE
+      </h1>
+
+      <p class="text-sm sm:text-base text-orange-100/85 leading-relaxed max-w-sm">
+        Você começa com apenas <strong class="text-cyan-300">42% de Ar</strong>. Colete gelo azul para gerar oxigênio e água, plante tomate e batata na base e abrigue-se na caverna antes do ar acabar!
+      </p>
+
+      <!-- Botão PLAY -->
+      <button id="btn-play" class="btn-mars font-title w-full max-w-xs py-4 rounded-2xl text-2xl font-bold tracking-widest text-white uppercase cursor-pointer">
+        ▶ JOGAR
+      </button>
+
+      <!-- Controles de Áudio e Gráficos -->
+      <div class="flex flex-wrap items-center justify-center gap-3 w-full max-w-xs">
+        <button id="btn-audio-menu" class="btn-glass flex-1 py-3 px-4 rounded-xl text-xs sm:text-sm font-bold text-orange-100 flex items-center justify-center gap-2 cursor-pointer">
+          <span id="audio-icon-menu">🔊</span>
+          <span>MÚSICA: ON</span>
+        </button>
+
+        <button id="btn-graphics-menu" class="btn-glass flex-1 py-3 px-4 rounded-xl text-xs sm:text-sm font-bold text-amber-200 flex items-center justify-center gap-2 cursor-pointer">
+          <span>⚙️</span>
+          <span id="graphics-label-menu">PS5</span>
+        </button>
+      </div>
+
+      <p class="text-[11px] text-orange-200/60 mt-2">
+        Celular: arraste a tela para girar a câmera • Use os botões na tela<br>
+        PC: WASD / Setas para andar • Mouse para olhar • Shift correr
+      </p>
+    </div>
+  </div>
+
+  <!-- ================= HUD DO JOGO ================= -->
+  <div id="hud" class="fixed inset-0 z-20 pointer-events-none hidden flex-col justify-between p-2 sm:p-4">
+
+    <!-- Topo: Barras de Sobrevivência + Botões Rápidos -->
+    <div class="flex flex-wrap items-start justify-between gap-2 w-full">
+      <!-- Status: Ar, Água, Fome -->
+      <div class="hud-compact bg-black/55 border border-orange-500/35 backdrop-blur-md rounded-2xl p-2.5 sm:p-3 flex flex-col gap-1.5 min-w-[165px] sm:min-w-[210px] pointer-events-auto">
+        <!-- Ar (Oxigênio) -->
+        <div class="flex items-center gap-2 text-xs font-bold">
+          <span class="w-12 text-cyan-300">💨 AR</span>
+          <div class="flex-1 h-2.5 bg-gray-800 rounded-full overflow-hidden border border-cyan-400/30">
+            <div id="bar-oxygen" class="h-full bg-gradient-to-r from-cyan-500 to-sky-300 transition-all duration-150" style="width: 42%"></div>
+          </div>
+          <span id="val-oxygen" class="w-9 text-right text-cyan-200">42%</span>
+        </div>
+
+        <!-- Água -->
+        <div class="flex items-center gap-2 text-xs font-bold">
+          <span class="w-12 text-blue-300">💧 ÁGUA</span>
+          <div class="flex-1 h-2.5 bg-gray-800 rounded-full overflow-hidden border border-blue-400/30">
+            <div id="bar-water" class="h-full bg-gradient-to-r from-blue-600 to-cyan-400 transition-all duration-150" style="width: 65%"></div>
+          </div>
+          <span id="val-water" class="w-9 text-right text-blue-200">65%</span>
+        </div>
+
+        <!-- Fome -->
+        <div class="flex items-center gap-2 text-xs font-bold">
+          <span class="w-12 text-amber-300">🥔 FOME</span>
+          <div class="flex-1 h-2.5 bg-gray-800 rounded-full overflow-hidden border border-amber-400/30">
+            <div id="bar-food" class="h-full bg-gradient-to-r from-amber-600 to-lime-400 transition-all duration-150" style="width: 75%"></div>
+          </div>
+          <span id="val-food" class="w-9 text-right text-amber-200">75%</span>
+        </div>
+      </div>
+
+      <!-- Centro: Hora do Sol & Inventário Rápido -->
+      <div class="hud-compact bg-black/55 border border-orange-500/35 backdrop-blur-md rounded-2xl px-3 py-1.5 sm:py-2 flex items-center gap-3 text-xs font-bold pointer-events-auto">
+        <span id="hud-time" class="text-amber-200">☀️ 10:00</span>
+        <span class="text-white/30">|</span>
+        <span class="text-cyan-200">🧊 <span id="inv-ice">0</span></span>
+        <span class="text-red-300">🍅 <span id="inv-tomato">1</span></span>
+        <span class="text-amber-300">🥔 <span id="inv-potato">1</span></span>
+      </div>
+
+      <!-- Topo Direita: Menu, Áudio e Gráficos -->
+      <div class="flex items-center gap-1.5 pointer-events-auto">
+        <button id="btn-graphics-hud" class="btn-glass px-2.5 py-2 rounded-xl text-[11px] font-bold text-amber-200 cursor-pointer" title="Mudar Gráficos">
+          <span id="graphics-label-hud">PS5</span>
+        </button>
+        <button id="btn-audio-hud" class="btn-glass px-2.5 py-2 rounded-xl text-xs font-bold text-white cursor-pointer" title="Ligar/Desligar Áudio">
+          <span id="audio-icon-hud">🔊</span>
+        </button>
+        <button id="btn-menu-hud" class="btn-glass px-2.5 py-2 rounded-xl text-[11px] font-bold text-orange-200 cursor-pointer">
+          MENU
+        </button>
+      </div>
+    </div>
+
+    <!-- Mensagens de Interação / Rádio do Brasil -->
+    <div class="flex flex-col items-center gap-2 pointer-events-none my-auto">
+      <div id="radio-banner" class="hidden max-w-md bg-emerald-950/85 border border-emerald-400/50 backdrop-blur-md rounded-2xl px-4 py-2 text-center shadow-lg">
+        <div class="text-[10px] font-bold tracking-widest uppercase text-emerald-300">📡 Rádio Brasil - Terra</div>
+        <div id="radio-text" class="text-xs sm:text-sm font-semibold text-white mt-0.5">Sinal conectado...</div>
+      </div>
+
+      <div id="prompt-banner" class="hidden bg-black/70 border border-orange-400/60 backdrop-blur-sm rounded-full px-4 py-1.5 text-xs font-bold text-amber-100 shadow-lg">
+        Toque em PÁ para coletar Gelo!
+      </div>
+
+      <div id="cave-badge" class="hidden bg-cyan-950/80 border border-cyan-400/50 rounded-full px-3 py-1 text-[11px] font-bold text-cyan-200">
+        🛡️ DENTRO DA CAVERNA — AR ESTABILIZANDO
+      </div>
+    </div>
+
+    <!-- Base: Joystick (Esquerda) e Botões de Ação (Direita) -->
+    <div class="flex items-end justify-between w-full gap-2 pb-1">
+      <!-- Joystick Virtual -->
+      <div id="joystick-zone" class="pointer-events-auto p-1">
+        <div id="joystick-base" class="relative w-28 h-28 sm:w-32 sm:h-32 rounded-full flex items-center justify-center">
+          <div id="joystick-knob" class="w-12 h-12 sm:w-14 sm:h-14 rounded-full pointer-events-none"></div>
+        </div>
+      </div>
+
+      <!-- Botões de Ação -->
+      <div class="pointer-events-auto grid grid-cols-3 gap-2 items-center justify-items-center">
+        <button id="btn-radio" class="action-btn action-btn-size w-14 h-14 sm:w-16 sm:h-16 rounded-2xl flex flex-col items-center justify-center text-[10px] font-bold text-emerald-200 cursor-pointer">
+          <span class="text-lg leading-none mb-0.5">📻</span>
+          <span>RÁDIO</span>
+        </button>
+
+        <button id="btn-plant" class="action-btn action-btn-size w-14 h-14 sm:w-16 sm:h-16 rounded-2xl flex flex-col items-center justify-center text-[10px] font-bold text-lime-200 cursor-pointer">
+          <span class="text-lg leading-none mb-0.5">🌱</span>
+          <span>PLANTAR</span>
+        </button>
+
+        <button id="btn-run" class="action-btn action-btn-size w-14 h-14 sm:w-16 sm:h-16 rounded-2xl flex flex-col items-center justify-center text-[10px] font-bold text-amber-200 cursor-pointer">
+          <span class="text-lg leading-none mb-0.5">🏃</span>
+          <span>CORRER</span>
+        </button>
+
+        <button id="btn-crouch" class="action-btn action-btn-size w-14 h-14 sm:w-16 sm:h-16 rounded-2xl flex flex-col items-center justify-center text-[10px] font-bold text-sky-200 cursor-pointer">
+          <span class="text-lg leading-none mb-0.5">⬇️</span>
+          <span>AGACHAR</span>
+        </button>
+
+        <button id="btn-shovel" class="action-btn action-btn-size col-span-2 w-full h-14 sm:h-16 rounded-2xl flex items-center justify-center gap-2 text-xs font-extrabold text-orange-100 bg-orange-900/65 border-orange-400 cursor-pointer">
+          <span class="text-xl leading-none">⛏️</span>
+          <span>PÁ / BATER</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= TELA DE GAME OVER ================= -->
+  <div id="gameover-screen" class="fixed inset-0 z-50 hidden flex-col items-center justify-center bg-black/85 backdrop-blur-md p-6 text-center">
+    <h2 class="font-title text-4xl sm:text-5xl font-black text-red-500 drop-shadow-[0_0_20px_rgba(239,68,68,0.8)] mb-3">
+      OXIGÊNIO ESGOTADO
+    </h2>
+    <p id="gameover-reason" class="text-sm sm:text-base text-gray-200 max-w-sm mb-6">
+      O ar acabou em Marte. O jogo será reiniciado completamente para uma nova missão.
+    </p>
+    <button id="btn-restart" class="btn-mars font-title px-8 py-4 rounded-2xl text-lg font-bold tracking-wider text-white uppercase cursor-pointer">
+      🔄 REINICIAR MARTE
+    </button>
+  </div>
+
+  <!-- Mensagem flutuante (Toast) -->
+  <div id="toast" class="fixed top-20 left-1/2 -translate-x-1/2 z-40 hidden bg-black/80 border border-orange-400/50 text-white text-xs sm:text-sm font-bold px-4 py-2 rounded-full shadow-xl pointer-events-none"></div>
+
+  <script>
+    /*************************************************************************
+     * MARTE - Jogo 3D de Sobrevivência (Three.js + Web Audio API)
+     * Feito para rodar sem erros em celular (em pé/deitado) e PC.
+     *************************************************************************/
+
+    // ==================== CONFIGURAÇÕES & ESTADO ====================
+    const GRAPHICS_MODES = ['LOW', 'REALISTA', 'PS5'];
+    let graphicsIndex = 2; // Começa em PS5
+
+    const state = {
+      playing: false,
+      audioEnabled: true,
+      radioOn: false,
+      running: false,
+      crouching: false,
+      oxygen: 42,      // Começa com 42% de ar
+      water: 65,
+      food: 75,
+      ice: 0,
+      tomatoes: 1,
+      potatoes: 1,
+      timeOfDay: 10.0, // Começa às 10:00 da manhã em Marte
+      inCave: false,
+      nearIce: null,
+      nearFarm: false,
+      nearRocket: false,
+      shovelSwing: 0
+    };
+
+    const RADIO_MESSAGES = [
+      'Rádio Brasil - Terra: "Câmbio, Marte! Aqui é o Rio de Janeiro. Vocês estão vivos?"',
+      'Rádio São Paulo: "Sinal recebido! Procurem gelo azul perto das pedras para fazer ar."',
+      'Controle Brasília: "Atenção astronauta, use a caverna para se proteger e recuperar oxigênio."',
+      'Rádio Amazônia: "Plantem tomate e batata na terra da base para manter a energia!"',
+      'Transmissão da Terra: "Força, Marte! Estamos ouvindo vocês daqui de casa."'
+    ];
+
+    // ==================== REFERÊNCIAS DOM ====================
+    const canvas = document.getElementById('game-canvas');
+    const menuScreen = document.getElementById('menu-screen');
+    const hud = document.getElementById('hud');
+    const gameoverScreen = document.getElementById('gameover-screen');
+    const gameoverReason = document.getElementById('gameover-reason');
+    const dangerOverlay = document.getElementById('danger-overlay');
+    const promptBanner = document.getElementById('prompt-banner');
+    const caveBadge = document.getElementById('cave-badge');
+    const radioBanner = document.getElementById('radio-banner');
+    const radioText = document.getElementById('radio-text');
+    const toastEl = document.getElementById('toast');
+
+    const barOxygen = document.getElementById('bar-oxygen');
+    const barWater = document.getElementById('bar-water');
+    const barFood = document.getElementById('bar-food');
+    const valOxygen = document.getElementById('val-oxygen');
+    const valWater = document.getElementById('val-water');
+    const valFood = document.getElementById('val-food');
+    const hudTime = document.getElementById('hud-time');
+    const invIce = document.getElementById('inv-ice');
+    const invTomato = document.getElementById('inv-tomato');
+    const invPotato = document.getElementById('inv-potato');
+
+    // ==================== ÁUDIO (WEB AUDIO API) ====================
+    let audioCtx = null;
+    let ambientGain = null;
+    let ambientOsc = null;
+    let radioTimer = null;
+
+    function initAudio() {
+      if (!audioCtx) {
+        const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+        if (!AudioContextClass) return;
+        audioCtx = new AudioContextClass();
+
+        // Som ambiente espacial/vento de Marte
+        ambientOsc = audioCtx.createOscillator();
+        ambientOsc.type = 'sine';
+        ambientOsc.frequency.value = 55;
+
+        const filter = audioCtx.createBiquadFilter();
+        filter.type = 'lowpass';
+        filter.frequency.value = 180;
+
+        ambientGain = audioCtx.createGain();
+        ambientGain.gain.value = state.audioEnabled ? 0.04 : 0;
+
+        ambientOsc.connect(filter);
+        filter.connect(ambientGain);
+        ambientGain.connect(audioCtx.destination);
+        ambientOsc.start();
+      }
+      if (audioCtx && audioCtx.state === 'suspended') {
+        audioCtx.resume().catch(() => {});
+      }
+    }
+
+    function playBeep(freq = 520, duration = 0.08, type = 'triangle', volume = 0.08) {
+      if (!state.audioEnabled) return;
+      initAudio();
+      if (!audioCtx) return;
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.type = type;
+      osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+      gain.gain.setValueAtTime(volume, audioCtx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + duration);
+      osc.connect(gain);
+      gain.connect(audioCtx.destination);
+      osc.start();
+      osc.stop(audioCtx.currentTime + duration);
+    }
+
+    function toggleAudio() {
+      state.audioEnabled = !state.audioEnabled;
+      const icon = state.audioEnabled ? '🔊' : '🔇';
+      const label = state.audioEnabled ? 'MÚSICA: ON' : 'MÚSICA: OFF';
+      document.getElementById('audio-icon-menu').textContent = icon;
+      document.getElementById('audio-icon-hud').textContent = icon;
+      document.querySelector('#btn-audio-menu span:last-child').textContent = label;
+
+      if (ambientGain && audioCtx) {
+        ambientGain.gain.setTargetAtTime(state.audioEnabled ? 0.04 : 0, audioCtx.currentTime, 0.1);
+      }
+      if (state.audioEnabled) playBeep(660, 0.1, 'sine', 0.07);
+    }
+
+    function showToast(msg) {
+      toastEl.textContent = msg;
+      toastEl.classList.remove('hidden');
+      clearTimeout(toastEl._timer);
+      toastEl._timer = setTimeout(() => {
+        toastEl.classList.add('hidden');
+      }, 2400);
+    }
+
+    // ==================== CENA THREE.JS ====================
+    let scene, camera, renderer, sunLight, hemiLight, stars, dustParticles;
+    let iceNodes = [];
+    let farmPlants = [];
+    let shovelGroup;
+    const WORLD_RADIUS = 85;
+    const CAVE_POS = new THREE.Vector3(-22, 0, -24);
+    const FARM_POS = new THREE.Vector3(10, 0, -10);
+    const ROCKET_POS = new THREE.Vector3(0, 0, -18);
+
+    // Controle do jogador (Câmera em 1ª pessoa)
+    const player = {
+      x: 0,
+      y: 1.75,
+      z: 6,
+      yaw: 0,
+      pitch: 0
+    };
+
+    function getTerrainHeight(x, z) {
+      return (
+        Math.sin(x * 0.06) * Math.cos(z * 0.06) * 1.15 +
+        Math.sin(x * 0.15 + z * 0.12) * 0.35
+      );
+    }
+
+    function initThree() {
+      scene = new THREE.Scene();
+      scene.background = new THREE.Color(0xc96842);
+      scene.fog = new THREE.FogExp2(0xc96842, 0.015);
+
+      camera = new THREE.PerspectiveCamera(70, window.innerWidth / window.innerHeight, 0.1, 300);
+      camera.rotation.order = 'YXZ';
+
+      renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      renderer.shadowMap.enabled = true;
+      renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+
+      // Iluminação
+      hemiLight = new THREE.HemisphereLight(0xffb58a, 0x4d1d10, 0.85);
+      scene.add(hemiLight);
+
+      sunLight = new THREE.DirectionalLight(0xffe6cc, 1.8);
+      sunLight.position.set(45, 65, 30);
+      sunLight.castShadow = true;
+      sunLight.shadow.mapSize.width = 1024;
+      sunLight.shadow.mapSize.height = 1024;
+      sunLight.shadow.camera.near = 10;
+      sunLight.shadow.camera.far = 160;
+      const d = 55;
+      sunLight.shadow.camera.left = -d;
+      sunLight.shadow.camera.right = d;
+      sunLight.shadow.camera.top = d;
+      sunLight.shadow.camera.bottom = -d;
+      scene.add(sunLight);
+
+      // Terreno de Marte
+      const terrainGeo = new THREE.PlaneGeometry(220, 220, 80, 80);
+      terrainGeo.rotateX(-Math.PI / 2);
+      const posAttr = terrainGeo.attributes.position;
+      const colors = [];
+      const color = new THREE.Color();
+
+      for (let i = 0; i < posAttr.count; i++) {
+        const vx = posAttr.getX(i);
+        const vz = posAttr.getZ(i);
+        const vy = getTerrainHeight(vx, vz);
+        posAttr.setY(i, vy);
+
+        // Variação de cor vermelho/laranja/marrom marciano
+        const shade = 0.85 + Math.sin(vx * 0.2) * 0.1 + Math.cos(vz * 0.25) * 0.08;
+        color.setRGB(0.76 * shade, 0.30 * shade, 0.16 * shade);
+        colors.push(color.r, color.g, color.b);
+      }
+      terrainGeo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+      terrainGeo.computeVertexNormals();
+
+      const terrainMat = new THREE.MeshStandardMaterial({
+        vertexColors: true,
+        roughness: 0.94,
+        metalness: 0.04
+      });
+      const terrain = new THREE.Mesh(terrainGeo, terrainMat);
+      terrain.receiveShadow = true;
+      scene.add(terrain);
+
+      buildRocket();
+      buildCave();
+      buildFarm();
+      buildIceDeposits();
+      buildRocksAndMountains();
+      buildStars();
+      buildDust();
+      buildShovel();
+
+      applyGraphicsMode();
+    }
+
+    function buildRocket() {
+      const group = new THREE.Group();
+      const y = getTerrainHeight(ROCKET_POS.x, ROCKET_POS.z);
+      group.position.set(ROCKET_POS.x, y, ROCKET_POS.z);
+
+      // Corpo do foguete
+      const bodyGeo = new THREE.CylinderGeometry(2.1, 2.7, 13, 18);
+      const bodyMat = new THREE.MeshStandardMaterial({ color: 0xe8e8ee, metalness: 0.5, roughness: 0.35 });
+      const body = new THREE.Mesh(bodyGeo, bodyMat);
+      body.position.y = 7.5;
+      body.castShadow = true;
+      body.receiveShadow = true;
+      group.add(body);
+
+      // Faixa vermelha
+      const stripeGeo = new THREE.CylinderGeometry(2.15, 2.25, 1.8, 18);
+      const stripeMat = new THREE.MeshStandardMaterial({ color: 0xd93a1e, roughness: 0.5 });
+      const stripe = new THREE.Mesh(stripeGeo, stripeMat);
+      stripe.position.y = 10;
+      group.add(stripe);
+
+      // Ponta (Nariz)
+      const noseGeo = new THREE.ConeGeometry(2.1, 4.5, 18);
+      const nose = new THREE.Mesh(noseGeo, stripeMat);
+      nose.position.y = 16.2;
+      nose.castShadow = true;
+      group.add(nose);
+
+      // Janela da cabine
+      const winGeo = new THREE.SphereGeometry(0.75, 12, 12);
+      const winMat = new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x0c4a6e, metalness: 0.8, roughness: 0.1 });
+      const win = new THREE.Mesh(winGeo, winMat);
+      win.position.set(0, 11.5, 1.85);
+      group.add(win);
+
+      // Pernas de pouso
+      const legMat = new THREE.MeshStandardMaterial({ color: 0x44444a, metalness: 0.6, roughness: 0.4 });
+      for (let i = 0; i < 4; i++) {
+        const angle = (i * Math.PI) / 2 + Math.PI / 4;
+        const leg = new THREE.Mesh(new THREE.BoxGeometry(0.6, 5.5, 1.1), legMat);
+        leg.position.set(Math.cos(angle) * 3.1, 2.2, Math.sin(angle) * 3.1);
+        leg.rotation.z = Math.cos(angle) * -0.45;
+        leg.rotation.x = Math.sin(angle) * 0.45;
+        leg.castShadow = true;
+        group.add(leg);
+      }
+
+      scene.add(group);
+    }
+
+    function buildCave() {
+      const group = new THREE.Group();
+      const y = getTerrainHeight(CAVE_POS.x, CAVE_POS.z);
+      group.position.set(CAVE_POS.x, y, CAVE_POS.z);
+
+      const rockMat = new THREE.MeshStandardMaterial({ color: 0x5c2b1c, roughness: 0.96 });
+      // Arco da caverna (formado por rochas grandes deixando entrada aberta)
+      const leftWall = new THREE.Mesh(new THREE.DodecahedronGeometry(6.5, 1), rockMat);
+      leftWall.position.set(-6.5, 3, 0);
+      leftWall.scale.set(1, 1.1, 1.6);
+      leftWall.castShadow = true;
+      leftWall.receiveShadow = true;
+      group.add(leftWall);
+
+      const rightWall = new THREE.Mesh(new THREE.DodecahedronGeometry(6.5, 1), rockMat);
+      rightWall.position.set(6.5, 3, 0);
+      rightWall.scale.set(1, 1.1, 1.6);
+      rightWall.castShadow = true;
+      rightWall.receiveShadow = true;
+      group.add(rightWall);
+
+      const roof = new THREE.Mesh(new THREE.DodecahedronGeometry(8, 1), rockMat);
+      roof.position.set(0, 7.5, -1);
+      roof.scale.set(1.5, 0.7, 1.6);
+      roof.castShadow = true;
+      group.add(roof);
+
+      const backWall = new THREE.Mesh(new THREE.DodecahedronGeometry(7.5, 1), rockMat);
+      backWall.position.set(0, 3.5, -7.5);
+      backWall.scale.set(1.5, 1.1, 0.9);
+      group.add(backWall);
+
+      // Luz azulada de abrigo dentro da caverna
+      const caveLight = new THREE.PointLight(0x38bdf8, 1.5, 18);
+      caveLight.position.set(0, 3.5, -1);
+      group.add(caveLight);
+
+      scene.add(group);
+    }
+
+    function buildFarm() {
+      const y = getTerrainHeight(FARM_POS.x, FARM_POS.z);
+      const patch = new THREE.Mesh(
+        new THREE.BoxGeometry(7.5, 0.35, 7.5),
+        new THREE.MeshStandardMaterial({ color: 0x3b2416, roughness: 1 })
+      );
+      patch.position.set(FARM_POS.x, y + 0.1, FARM_POS.z);
+      patch.receiveShadow = true;
+      scene.add(patch);
+
+      // Borda da horta
+      const borderMat = new THREE.MeshStandardMaterial({ color: 0x9999a1, metalness: 0.4 });
+      const b1 = new THREE.Mesh(new THREE.BoxGeometry(7.9, 0.5, 0.3), borderMat);
+      b1.position.set(FARM_POS.x, y + 0.25, FARM_POS.z - 3.8);
+      const b2 = b1.clone();
+      b2.position.z = FARM_POS.z + 3.8;
+      scene.add(b1, b2);
+    }
+
+    function addFarmPlant(type) {
+      const count = farmPlants.length;
+      if (count >= 12) return;
+      const col = count % 4;
+      const row = Math.floor(count / 4);
+      const px = FARM_POS.x - 2.1 + col * 1.4;
+      const pz = FARM_POS.z - 2.0 + row * 1.8;
+      const py = getTerrainHeight(px, pz) + 0.35;
+
+      const group = new THREE.Group();
+      group.position.set(px, py, pz);
+
+      const stem = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.08, 0.12, 0.9, 8),
+        new THREE.MeshStandardMaterial({ color: 0x2f8f3b })
+      );
+      stem.position.y = 0.45;
+      group.add(stem);
+
+      const fruitColor = type === 'tomato' ? 0xef4444 : 0xd9a05b;
+      const fruit = new THREE.Mesh(
+        new THREE.SphereGeometry(0.24, 10, 10),
+        new THREE.MeshStandardMaterial({ color: fruitColor, roughness: 0.5 })
+      );
+      fruit.position.set(0.15, type === 'tomato' ? 0.65 : 0.2, 0.1);
+      group.add(fruit);
+
+      scene.add(group);
+      farmPlants.push(group);
+    }
+
+    function buildIceDeposits() {
+      const icePositions = [
+        [14, 12], [-15, 10], [22, -6], [-28, 12], [6, 26], [-8, -32], [28, 22], [-30, -10]
+      ];
+      const iceMat = new THREE.MeshStandardMaterial({
+        color: 0x7dd3fc,
+        emissive: 0x0284c7,
+        emissiveIntensity: 0.45,
+        roughness: 0.15,
+        metalness: 0.2,
+        transparent: true,
+        opacity: 0.9
+      });
+
+      icePositions.forEach(([x, z]) => {
+        const group = new THREE.Group();
+        const y = getTerrainHeight(x, z);
+        group.position.set(x, y, z);
+
+        for (let i = 0; i < 3; i++) {
+          const crystal = new THREE.Mesh(new THREE.OctahedronGeometry(0.85 + i * 0.2, 0), iceMat);
+          crystal.position.set((i - 1) * 0.7, 0.7 + i * 0.25, (i % 2) * 0.5);
+          crystal.scale.set(0.8, 1.5, 0.8);
+          crystal.castShadow = true;
+          group.add(crystal);
+        }
+
+        scene.add(group);
+        iceNodes.push({ mesh: group, x, z, amount: 3 });
+      });
+    }
+
+    function buildRocksAndMountains() {
+      const rockMat = new THREE.MeshStandardMaterial({ color: 0x78351f, roughness: 0.95 });
+      for (let i = 0; i < 42; i++) {
+        const angle = Math.random() * Math.PI * 2;
+        const dist = 16 + Math.random() * 68;
+        const x = Math.cos(angle) * dist;
+        const z = Math.sin(angle) * dist;
+        const size = 0.7 + Math.random() * 2.2;
+        const rock = new THREE.Mesh(new THREE.DodecahedronGeometry(size, 0), rockMat);
+        rock.position.set(x, getTerrainHeight(x, z) + size * 0.4, z);
+        rock.rotation.set(Math.random() * 3, Math.random() * 3, 0);
+        rock.castShadow = true;
+        rock.receiveShadow = true;
+        scene.add(rock);
+      }
+    }
+
+    function buildStars() {
+      const starGeo = new THREE.BufferGeometry();
+      const verts = [];
+      for (let i = 0; i < 700; i++) {
+        const r = 160 + Math.random() * 60;
+        const theta = Math.random() * Math.PI * 2;
+        const phi = Math.random() * Math.PI * 0.48;
+        verts.push(
+          r * Math.sin(phi) * Math.cos(theta),
+          r * Math.cos(phi) + 10,
+          r * Math.sin(phi) * Math.sin(theta)
+        );
+      }
+      starGeo.setAttribute('position', new THREE.Float32BufferAttribute(verts, 3));
+      const starMat = new THREE.PointsMaterial({ color: 0xffffff, size: 0.9, transparent: true, opacity: 0 });
+      stars = new THREE.Points(starGeo, starMat);
+      scene.add(stars);
+    }
+
+    function buildDust() {
+      const count = 240;
+      const geo = new THREE.BufferGeometry();
+      const pos = new Float32Array(count * 3);
+      for (let i = 0; i < count; i++) {
+        pos[i * 3] = (Math.random() - 0.5) * 90;
+        pos[i * 3 + 1] = Math.random() * 14 + 0.5;
+        pos[i * 3 + 2] = (Math.random() - 0.5) * 90;
+      }
+      geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+      const mat = new THREE.PointsMaterial({ color: 0xffb38a, size: 0.22, transparent: true, opacity: 0.45 });
+      dustParticles = new THREE.Points(geo, mat);
+      scene.add(dustParticles);
+    }
+
+    // Pá na mão do jogador
+    function buildShovel() {
+      shovelGroup = new THREE.Group();
+      const handle = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.03, 0.03, 0.95, 8),
+        new THREE.MeshStandardMaterial({ color: 0xd97706, roughness: 0.6 })
+      );
+      handle.position.y = 0.2;
+      shovelGroup.add(handle);
+
+      const blade = new THREE.Mesh(
+        new THREE.BoxGeometry(0.24, 0.28, 0.04),
+        new THREE.MeshStandardMaterial({ color: 0xd1d5db, metalness: 0.8, roughness: 0.25 })
+      );
+      blade.position.y = -0.3;
+      shovelGroup.add(blade);
+
+      shovelGroup.position.set(0.45, -0.38, -0.75);
+      shovelGroup.rotation.set(0.4, 0.2, -0.2);
+      camera.add(shovelGroup);
+      scene.add(camera);
+    }
+
+    // ==================== GRÁFICOS (LOW / REALISTA / PS5) ====================
+    function applyGraphicsMode() {
+      const mode = GRAPHICS_MODES[graphicsIndex];
+      document.getElementById('graphics-label-menu').textContent = mode;
+      document.getElementById('graphics-label-hud').textContent = mode;
+
+      if (mode === 'LOW') {
+        renderer.setPixelRatio(0.8);
+        renderer.shadowMap.enabled = false;
+        scene.fog.density = 0.022;
+        dustParticles.visible = false;
+      } else if (mode === 'REALISTA') {
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+        renderer.shadowMap.enabled = true;
+        scene.fog.density = 0.015;
+        dustParticles.visible = true;
+      } else {
+        // PS5
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+        renderer.shadowMap.enabled = true;
+        scene.fog.density = 0.012;
+        dustParticles.visible = true;
+      }
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    }
+
+    function cycleGraphics() {
+      graphicsIndex = (graphicsIndex + 1) % GRAPHICS_MODES.length;
+      applyGraphicsMode();
+      playBeep(700, 0.07);
+      showToast(`Gráficos: ${GRAPHICS_MODES[graphicsIndex]}`);
+    }
+
+    // ==================== CONTROLES (TOQUE + PC) ====================
+    const input = {
+      moveX: 0,
+      moveY: 0,
+      keys: {}
+    };
+
+    // Joystick virtual
+    const joystickBase = document.getElementById('joystick-base');
+    const joystickKnob = document.getElementById('joystick-knob');
+    let joyTouchId = null;
+
+    function updateJoystick(clientX, clientY) {
+      const rect = joystickBase.getBoundingClientRect();
+      const centerX = rect.left + rect.width / 2;
+      const centerY = rect.top + rect.height / 2;
+      const maxDist = rect.width / 2 - 12;
+
+      let dx = clientX - centerX;
+      let dy = clientY - centerY;
+      const dist = Math.hypot(dx, dy);
+      if (dist > maxDist) {
+        dx = (dx / dist) * maxDist;
+        dy = (dy / dist) * maxDist;
+      }
+      joystickKnob.style.transform = `translate(${dx}px, ${dy}px)`;
+      input.moveX = dx / maxDist;
+      input.moveY = dy / maxDist;
+    }
+
+    joystickBase.addEventListener('touchstart', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      const t = e.changedTouches[0];
+      joyTouchId = t.identifier;
+      updateJoystick(t.clientX, t.clientY);
+    }, { passive: false });
+
+    joystickBase.addEventListener('touchmove', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      for (const t of e.changedTouches) {
+        if (t.identifier === joyTouchId) {
+          updateJoystick(t.clientX, t.clientY);
+          break;
+        }
+      }
+    }, { passive: false });
+
+    function resetJoystick() {
+      joyTouchId = null;
+      joystickKnob.style.transform = 'translate(0px, 0px)';
+      input.moveX = 0;
+      input.moveY = 0;
+    }
+    joystickBase.addEventListener('touchend', resetJoystick);
+    joystickBase.addEventListener('touchcancel', resetJoystick);
+
+    // Arrastar dedo/mouse na tela para girar câmera
+    let lookTouchId = null;
+    let lastLookX = 0;
+    let lastLookY = 0;
+    let isMouseDragging = false;
+
+    canvas.addEventListener('touchstart', (e) => {
+      if (!state.playing) return;
+      for (const t of e.changedTouches) {
+        if (lookTouchId === null) {
+          lookTouchId = t.identifier;
+          lastLookX = t.clientX;
+          lastLookY = t.clientY;
+        }
+      }
+    }, { passive: true });
+
+    canvas.addEventListener('touchmove', (e) => {
+      if (!state.playing) return;
+      for (const t of e.changedTouches) {
+        if (t.identifier === lookTouchId) {
+          const dx = t.clientX - lastLookX;
+          const dy = t.clientY - lastLookY;
+          player.yaw -= dx * 0.0055;
+          player.pitch = Math.max(-1.1, Math.min(1.1, player.pitch - dy * 0.0045));
+          lastLookX = t.clientX;
+          lastLookY = t.clientY;
+        }
+      }
+    }, { passive: true });
+
+    canvas.addEventListener('touchend', (e) => {
+      for (const t of e.changedTouches) {
+        if (t.identifier === lookTouchId) lookTouchId = null;
+      }
+    });
+
+    canvas.addEventListener('mousedown', (e) => {
+      if (!state.playing) return;
+      isMouseDragging = true;
+      lastLookX = e.clientX;
+      lastLookY = e.clientY;
+    });
+    window.addEventListener('mousemove', (e) => {
+      if (!isMouseDragging || !state.playing) return;
+      const dx = e.clientX - lastLookX;
+      const dy = e.clientY - lastLookY;
+      player.yaw -= dx * 0.0045;
+      player.pitch = Math.max(-1.1, Math.min(1.1, player.pitch - dy * 0.0035));
+      lastLookX = e.clientX;
+      lastLookY = e.clientY;
+    });
+    window.addEventListener('mouseup', () => { isMouseDragging = false; });
+
+    // Teclado PC
+    window.addEventListener('keydown', (e) => {
+      input.keys[e.code] = true;
+      if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') state.running = true;
+      if (e.code === 'KeyE') useShovel();
+      if (e.code === 'KeyR') toggleRadio();
+      if (e.code === 'KeyC') toggleCrouch();
+      if (e.code === 'KeyP') usePlantOrEat();
+    });
+    window.addEventListener('keyup', (e) => {
+      input.keys[e.code] = false;
+      if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') state.running = false;
+    });
+
+    // ==================== AÇÕES DO JOGADOR ====================
+    function useShovel() {
+      if (!state.playing) return;
+      state.shovelSwing = 1.0;
+      playBeep(260, 0.09, 'sawtooth', 0.09);
+
+      if (state.nearIce && state.nearIce.amount > 0) {
+        state.nearIce.amount--;
+        state.ice++;
+        state.water = Math.min(100, state.water + 18);
+        state.oxygen = Math.min(100, state.oxygen + 24);
+        playBeep(880, 0.14, 'sine', 0.08);
+        showToast('🧊 Gelo coletado! +24% Ar e +18% Água');
+
+        if (state.nearIce.amount <= 0) {
+          state.nearIce.mesh.visible = false;
+          state.nearIce = null;
+        }
+      } else {
+        showToast('⛏️ Cavando areia de Marte...');
+      }
+    }
+
+    function usePlantOrEat() {
+      if (!state.playing) return;
+      if (state.nearFarm) {
+        const type = Math.random() > 0.5 ? 'tomato' : 'potato';
+        addFarmPlant(type);
+        if (type === 'tomato') state.tomatoes++;
+        else state.potatoes++;
+        state.food = Math.min(100, state.food + 20);
+        playBeep(620, 0.12, 'triangle', 0.08);
+        showToast(type === 'tomato' ? '🍅 Tomate plantado! +20% Fome' : '🥔 Batata plantada! +20% Fome');
+      } else if (state.tomatoes > 0 || state.potatoes > 0) {
+        if (state.tomatoes > 0) {
+          state.tomatoes--;
+          showToast('🍅 Comeu Tomate! +22% Fome');
+        } else {
+          state.potatoes--;
+          showToast('🥔 Comeu Batata! +25% Fome');
+        }
+        state.food = Math.min(100, state.food + 24);
+        playBeep(540, 0.1, 'sine', 0.08);
+      } else {
+        showToast('Vá até a horta perto do foguete para plantar!');
+      }
+    }
+
+    function toggleCrouch() {
+      state.crouching = !state.crouching;
+      document.getElementById('btn-crouch').classList.toggle('active', state.crouching);
+      playBeep(state.crouching ? 320 : 420, 0.06);
+    }
+
+    function toggleRadio() {
+      state.radioOn = !state.radioOn;
+      document.getElementById('btn-radio').classList.toggle('active', state.radioOn);
+      if (state.radioOn) {
+        radioBanner.classList.remove('hidden');
+        const nextMsg = () => {
+          const msg = RADIO_MESSAGES[Math.floor(Math.random() * RADIO_MESSAGES.length)];
+          radioText.textContent = msg;
+          playBeep(920, 0.05, 'square', 0.04);
+        };
+        nextMsg();
+        radioTimer = setInterval(nextMsg, 6500);
+      } else {
+        radioBanner.classList.add('hidden');
+        clearInterval(radioTimer);
+      }
+    }
+
+    // ==================== RESET & INÍCIO ====================
+    function resetGameState() {
+      state.oxygen = 42; // Sempre começa com 42% de ar
+      state.water = 65;
+      state.food = 75;
+      state.ice = 0;
+      state.tomatoes = 1;
+      state.potatoes = 1;
+      state.timeOfDay = 10.0;
+      state.crouching = false;
+      state.running = false;
+      player.x = 0;
+      player.z = 6;
+      player.yaw = 0;
+      player.pitch = 0;
+
+      iceNodes.forEach((node) => {
+        node.amount = 3;
+        node.mesh.visible = true;
+      });
+      farmPlants.forEach((p) => scene.remove(p));
+      farmPlants = [];
+      updateHUD();
+    }
+
+    function startGame() {
+      initAudio();
+      playBeep(640, 0.12, 'triangle', 0.1);
+      menuScreen.classList.add('hidden');
+      gameoverScreen.classList.add('hidden');
+      hud.classList.remove('hidden');
+      hud.classList.add('flex');
+      state.playing = true;
+      showToast('Missão iniciada! Procure Gelo Azul para fazer Ar.');
+    }
+
+    function triggerGameOver(reason) {
+      state.playing = false;
+      hud.classList.add('hidden');
+      hud.classList.remove('flex');
+      gameoverReason.textContent = reason;
+      gameoverScreen.classList.remove('hidden');
+      gameoverScreen.classList.add('flex');
+      playBeep(150, 0.4, 'sawtooth', 0.12);
+    }
+
+    // Eventos dos botões
+    document.getElementById('btn-play').addEventListener('click', startGame);
+    document.getElementById('btn-audio-menu').addEventListener('click', toggleAudio);
+    document.getElementById('btn-audio-hud').addEventListener('click', toggleAudio);
+    document.getElementById('btn-graphics-menu').addEventListener('click', cycleGraphics);
+    document.getElementById('btn-graphics-hud').addEventListener('click', cycleGraphics);
+    document.getElementById('btn-menu-hud').addEventListener('click', () => {
+      state.playing = false;
+      hud.classList.add('hidden');
+      hud.classList.remove('flex');
+      menuScreen.classList.remove('hidden');
+      playBeep(480, 0.08);
+    });
+    document.getElementById('btn-restart').addEventListener('click', () => {
+      resetGameState();
+      startGame();
+    });
+
+    document.getElementById('btn-shovel').addEventListener('click', useShovel);
+    document.getElementById('btn-plant').addEventListener('click', usePlantOrEat);
+    document.getElementById('btn-crouch').addEventListener('click', toggleCrouch);
+    document.getElementById('btn-radio').addEventListener('click', toggleRadio);
+
+    const runBtn = document.getElementById('btn-run');
+    runBtn.addEventListener('click', () => {
+      state.running = !state.running;
+      runBtn.classList.toggle('active', state.running);
+      playBeep(state.running ? 760 : 400, 0.06);
+    });
+
+    // ==================== ATUALIZAÇÃO DO HUD ====================
+    function updateHUD() {
+      const ox = Math.max(0, Math.round(state.oxygen));
+      const wa = Math.max(0, Math.round(state.water));
+      const fo = Math.max(0, Math.round(state.food));
+
+      barOxygen.style.width = ox + '%';
+      barWater.style.width = wa + '%';
+      barFood.style.width = fo + '%';
+      valOxygen.textContent = ox + '%';
+      valWater.textContent = wa + '%';
+      valFood.textContent = fo + '%';
+
+      invIce.textContent = state.ice;
+      invTomato.textContent = state.tomatoes;
+      invPotato.textContent = state.potatoes;
+
+      const hrs = Math.floor(state.timeOfDay) % 24;
+      const mins = Math.floor((state.timeOfDay % 1) * 60);
+      const isNight = hrs < 6 || hrs >= 19;
+      hudTime.textContent = `${isNight ? '🌙' : '☀️'} ${String(hrs).padStart(2, '0')}:${String(mins).padStart(2, '0')}`;
+
+      if (ox <= 18 && state.playing) {
+        dangerOverlay.classList.remove('hidden');
+        dangerOverlay.classList.add('low-oxygen-vignette');
+      } else {
+        dangerOverlay.classList.add('hidden');
+        dangerOverlay.classList.remove('low-oxygen-vignette');
+      }
+    }
+
+    // ==================== LOOP PRINCIPAL ====================
+    let lastTime = performance.now();
+
+    function animate() {
+      requestAnimationFrame(animate);
+      const now = performance.now();
+      const dt = Math.min((now - lastTime) / 1000, 0.08);
+      lastTime = now;
+
+      // Movimento de poeira
+      if (dustParticles && dustParticles.visible) {
+        dustParticles.rotation.y += dt * 0.04;
+      }
+
+      if (state.playing) {
+        // 1. Movimento do jogador
+        let moveX = input.moveX;
+        let moveZ = input.moveY;
+        if (input.keys['KeyW'] || input.keys['ArrowUp']) moveZ -= 1;
+        if (input.keys['KeyS'] || input.keys['ArrowDown']) moveZ += 1;
+        if (input.keys['KeyA'] || input.keys['ArrowLeft']) moveX -= 1;
+        if (input.keys['KeyD'] || input.keys['ArrowRight']) moveX += 1;
+
+        const len = Math.hypot(moveX, moveZ);
+        if (len > 1) { moveX /= len; moveZ /= len; }
+
+        const baseSpeed = state.crouching ? 3.2 : (state.running ? 9.5 : 5.8);
+        const sinY = Math.sin(player.yaw);
+        const cosY = Math.cos(player.yaw);
+
+        const vx = (moveX * cosY + moveZ * sinY) * baseSpeed * dt;
+        const vz = (-moveX * sinY + moveZ * cosY) * baseSpeed * dt;
+
+        const nextX = player.x + vx;
+        const nextZ = player.z + vz;
+        if (Math.hypot(nextX, nextZ) < WORLD_RADIUS) {
+          player.x = nextX;
+          player.z = nextZ;
+        }
+
+        const groundY = getTerrainHeight(player.x, player.z);
+        const eyeHeight = state.crouching ? 1.0 : 1.75;
+        player.y += (groundY + eyeHeight - player.y) * Math.min(1, dt * 10);
+
+        camera.position.set(player.x, player.y, player.z);
+        camera.rotation.y = player.yaw;
+        camera.rotation.x = player.pitch;
+
+        // Animação da pá
+        if (state.shovelSwing > 0) {
+          state.shovelSwing = Math.max(0, state.shovelSwing - dt * 4.5);
+          shovelGroup.rotation.x = 0.4 + Math.sin(state.shovelSwing * Math.PI) * 1.1;
+          shovelGroup.position.z = -0.75 - Math.sin(state.shovelSwing * Math.PI) * 0.25;
+        }
+
+        // 2. Ciclo de Dia e Noite (Sol)
+        state.timeOfDay = (state.timeOfDay + dt * 0.14) % 24;
+        const sunAngle = ((state.timeOfDay - 6) / 24) * Math.PI * 2;
+        const sunHeight = Math.sin(sunAngle);
+        sunLight.position.set(Math.cos(sunAngle) * 70, Math.max(8, sunHeight * 80), 30);
+        sunLight.intensity = Math.max(0.25, sunHeight * 1.9);
+
+        const dayFactor = Math.max(0, Math.min(1, (sunHeight + 0.15) * 1.2));
+        const skyColor = new THREE.Color().setRGB(
+          0.05 + dayFactor * 0.74,
+          0.04 + dayFactor * 0.36,
+          0.09 + dayFactor * 0.18
+        );
+        scene.background = skyColor;
+        scene.fog.color = skyColor;
+        stars.material.opacity = Math.max(0, 1 - dayFactor * 1.5);
+
+        // 3. Checar Caverna, Gelo e Horta
+        state.inCave = Math.hypot(player.x - CAVE_POS.x, player.z - CAVE_POS.z) < 7.2;
+        caveBadge.classList.toggle('hidden', !state.inCave);
+
+        state.nearIce = null;
+        for (const node of iceNodes) {
+          if (node.amount > 0 && Math.hypot(player.x - node.x, player.z - node.z) < 4.5) {
+            state.nearIce = node;
+            break;
+          }
+        }
+        state.nearFarm = Math.hypot(player.x - FARM_POS.x, player.z - FARM_POS.z) < 6.0;
+
+        if (state.nearIce) {
+          promptBanner.textContent = '⛏️ Toque em PÁ / BATER para coletar Gelo (+Ar e Água)';
+          promptBanner.classList.remove('hidden');
+        } else if (state.nearFarm) {
+          promptBanner.textContent = '🌱 Toque em PLANTAR para plantar Tomate ou Batata';
+          promptBanner.classList.remove('hidden');
+        } else {
+          promptBanner.classList.add('hidden');
+        }
+
+        // 4. Sobrevivência (Ar, Água, Fome)
+        if (state.inCave) {
+          state.oxygen = Math.min(100, state.oxygen + dt * 3.8);
+        } else {
+          const drain = state.running ? 1.6 : 0.85;
+          state.oxygen -= dt * drain;
+        }
+        state.water -= dt * 0.32;
+        state.food -= dt * 0.24;
+
+        updateHUD();
+
+        if (state.oxygen <= 0) {
+          triggerGameOver('O seu oxigênio (Ar) chegou a 0%. Procure gelo azul ou a caverna na próxima tentativa!');
+        }
+      } else {
+        // Câmera suave girando na tela de menu
+        const t = now * 0.00018;
+        camera.position.set(Math.sin(t) * 24, 9.5, Math.cos(t) * 24 - 12);
+        camera.lookAt(0, 4, -18);
+      }
+
+      renderer.render(scene, camera);
+    }
+
+    // Responsividade ao girar o celular (em pé / deitado)
+    window.addEventListener('resize', () => {
+      if (!camera || !renderer) return;
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    // Inicia tudo no carregamento da janela
+    window.onload = function () {
+      initThree();
+      updateHUD();
+      animate();
+    };
+  </script>
+</body>
+</html>
